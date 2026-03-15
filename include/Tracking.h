@@ -36,6 +36,10 @@
 #include "System.h"
 #include "ImuTypes.h"
 #include "Settings.h"
+#include <iomanip>
+#include <fstream>
+#include <Eigen/Core>
+#include <Eigen/Geometry>
 
 #include "GeometricCamera.h"
 
@@ -230,6 +234,9 @@ protected:
     void ResetFrameIMU();
 
     bool mbMapUpdated;
+
+    // logging for the splat
+    std::ofstream mSplatLogger;
 
     // Imu preintegration from last frame
     IMU::Preintegrated *mpImuPreintegratedFromLastKF;

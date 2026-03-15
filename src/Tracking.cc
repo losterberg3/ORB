@@ -117,6 +117,9 @@ Tracking::Tracking(System *pSys, ORBVocabulary* pVoc, FrameDrawer *pFrameDrawer,
         }
     }
 
+    mSplatLogger.open("live_splat_data.csv");
+    mSplatLogger << "timestamp,type,x,y,z,qx,qy,qz,qw\n"; // Header
+
 #ifdef REGISTER_TIMES
     vdRectStereo_ms.clear();
     vdResizeImage_ms.clear();
@@ -2299,6 +2302,49 @@ void Tracking::Track()
 
     if(mState==OK || mState==RECENTLY_LOST)
     {
+        if(mCurrentFrame.isSet())
+        {
+            double t = mCurrentFrame.mTimeStamp;
+
+            // 1. Get Camera-to-World Pose (Twc)
+            Sophus::SE3f Twc = mCurrentFrame.GetPose().inverse();
+            Eigen::Vector3f translation = Twc.translation();
+            Eigen::Quaternionf rotation = Twc.unit_quaternion();
+
+            // Log Pose (Type 'P')
+            mSplatLogger << std::fixed << std::setprecision(9) 
+                         << t << ",P," 
+                         << translation.x() << "," << translation.y() << "," << translation.z() << ","
+                         << rotation.x() << "," << rotation.y() << "," << rotation.z() << "," << rotation.w() << "\n";
+
+            // 2. LOG NOVEL MAP POINTS (Only if a new KeyFrame was just created)
+            // We check if the last keyframe created matches the current frame's ID
+            if(mpLastKeyFrame && mpLastKeyFrame->mnFrameId == mCurrentFrame.mnId) 
+            {
+                // Get the points specifically associated with this new KeyFrame
+                vector<MapPoint*> vpMPs = mpLastKeyFrame->GetMapPointMatches();
+                
+                for(MapPoint* pMP : vpMPs) 
+                {
+                    if(pMP && !pMP->isBad()) 
+                    {
+                        Eigen::Vector3f pos = pMP->GetWorldPos();
+                        
+                        // Type 'M' for novel points
+                        mSplatLogger << std::fixed << std::setprecision(9) 
+                                     << t << ",M," 
+                                     << pos.x() << "," << pos.y() << "," << pos.z() 
+                                     << ",0,0,0,0\n";
+                    }
+                }
+            }
+            mSplatLogger.flush();
+        }
+
+        // --- Original Trajectory Storage Logic Follows ---
+        // (Keep the rest of the file exactly as it was)
+        // --- END SPLAT LOGGER ---
+
         // Store frame pose information to retrieve the complete camera trajectory afterwards.
         if(mCurrentFrame.isSet())
         {

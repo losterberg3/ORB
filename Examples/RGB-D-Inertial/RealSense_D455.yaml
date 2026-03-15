@@ -1,0 +1,74 @@
+%YAML:1.0
+
+#--------------------------------------------------------------------------------------------
+# Camera Parameters
+#--------------------------------------------------------------------------------------------
+File.version: "1.0"
+Camera.type: "PinHole"
+
+# Native D455 Intrinsics from your OpenVINS/Kalibr data
+Camera1.fx: 416.85223
+Camera1.fy: 414.92069
+Camera1.cx: 421.02459
+Camera1.cy: 237.76181
+
+# Distortion Coefficients (radtan model)
+Camera1.k1: -0.04576189
+Camera1.k2: 0.03423951
+Camera1.p1: -0.00040139
+Camera1.p2: 0.00043137
+
+Camera.width: 848
+Camera.height: 480
+Camera.fps: 30
+Camera.RGB: 1
+
+# Stereo baseline for D455 (~95mm)
+# Stereo.bf = fx * baseline = 416.85 * 0.095 ≈ 39.60
+Stereo.bf: 39.60
+Stereo.b: 0.095
+Stereo.ThDepth: 40.0
+RGBD.DepthMapFactor: 1000.0
+
+#--------------------------------------------------------------------------------------------
+# IMU Parameters
+#--------------------------------------------------------------------------------------------
+# Transformation from IMU (body) to Camera (T_c_i from your data, converted to T_b_c)
+# Note: ORB-SLAM3 expects T_b_c (Body to Camera). 
+# Your 'T_cam_imu' is exactly what is needed for the data block below.
+IMU.T_b_c1: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: f
+   data: [0.999965, 0.007342, -0.003899, -0.027534,
+         -0.007345, 0.999972, -0.000727, -0.003058,
+          0.003894, 0.000756, 0.999992, -0.023605,
+          0.0, 0.0, 0.0, 1.0]
+
+# Noise values from your OpenVINS/Kalibr imu0 block
+IMU.NoiseGyro: 0.00020544
+IMU.NoiseAcc: 0.00207649
+IMU.GyroWalk: 0.000011106
+IMU.AccWalk: 0.00041327
+IMU.Frequency: 400.0
+IMU.InsertKFsWhenLost: 0
+
+#--------------------------------------------------------------------------------------------
+# ORB & Viewer Parameters
+#--------------------------------------------------------------------------------------------
+ORBextractor.nFeatures: 1250
+ORBextractor.scaleFactor: 1.2
+ORBextractor.nLevels: 8
+ORBextractor.iniThFAST: 20
+ORBextractor.minThFAST: 7
+
+Viewer.KeyFrameSize: 0.05
+Viewer.KeyFrameLineWidth: 1.0
+Viewer.GraphLineWidth: 0.9
+Viewer.PointSize: 2.0
+Viewer.CameraSize: 0.08
+Viewer.CameraLineWidth: 3.0
+Viewer.ViewpointX: 0.0
+Viewer.ViewpointY: -0.7
+Viewer.ViewpointZ: -3.5
+Viewer.ViewpointF: 500.0

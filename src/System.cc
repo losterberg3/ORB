@@ -20,6 +20,9 @@
 
 #include "System.h"
 #include "Converter.h"
+#include <iostream>
+#include <fstream>
+#include <vector>
 #include <thread>
 #include <pangolin/pangolin.h>
 #include <iomanip>
@@ -512,6 +515,83 @@ void System::ResetActiveMap()
     mbResetActiveMap = true;
 }
 
+void System::SaveSplatCSV(const string &filename)
+{
+    cout << "Saving synchronized Splat CSV to " << filename << " ..." << endl;
+
+    Map* pActiveMap = mpAtlas->GetCurrentMap();
+    if(!pActiveMap) return;
+
+    vector<KeyFrame*> vpKFs = pActiveMap->GetAllKeyFrames();
+    if(vpKFs.empty()) return;
+
+    // Fix for the 'lIdLessThan' error: Use a lambda to sort by ID
+    sort(vpKFs.begin(), vpKFs.end(), [](KeyFrame* a, KeyFrame* b){
+        return a->mnId < b->mnId;
+    });
+    
+    // Anchor to first KF
+    Sophus::SE3f Twb0;
+    if (mSensor==IMU_MONOCULAR || mSensor==IMU_STEREO || mSensor==IMU_RGBD)
+        Twb0 = vpKFs[0]->GetImuPose();
+    else
+        Twb0 = vpKFs[0]->GetPoseInverse();
+
+    ofstream f;
+    f.open(filename.c_str());
+    f << "timestamp,type,x,y,z,qx,qy,qz,qw" << endl;
+    f << fixed;
+
+    // Pose Loop
+    auto lRit = mpTracker->mlpReferences.begin();
+    auto lT = mpTracker->mlFrameTimes.begin();
+    auto lbL = mpTracker->mlbLost.begin();
+    auto lit = mpTracker->mlRelativeFramePoses.begin();
+
+    for(; lit != mpTracker->mlRelativeFramePoses.end(); lit++, lRit++, lT++, lbL++)
+    {
+        if(*lbL || !(*lRit)) continue;
+
+        KeyFrame* pKF = *lRit;
+        Sophus::SE3f Trw;
+
+        while(pKF && pKF->isBad()) {
+            Trw = Trw * pKF->mTcp;
+            pKF = pKF->GetParent();
+        }
+        if(!pKF || pKF->GetMap() != pActiveMap) continue;
+
+        Trw = Trw * pKF->GetPose() * Twb0;
+        Sophus::SE3f Twc = ((*lit) * Trw).inverse();
+        
+        Eigen::Vector3f t = Twc.translation();
+        Eigen::Quaternionf q = Twc.unit_quaternion();
+
+        f << setprecision(9) << *lT << ",P," 
+          << t.x() << "," << t.y() << "," << t.z() << ","
+          << q.x() << "," << q.y() << "," << q.z() << "," << q.w() << "\n";
+    }
+
+    // MapPoint Loop
+    vector<MapPoint*> vpMPs = pActiveMap->GetAllMapPoints();
+    for(MapPoint* pMP : vpMPs) {
+        if(!pMP || pMP->isBad()) continue;
+
+        Eigen::Vector3f pos = pMP->GetWorldPos();
+        // Shift point relative to our anchor
+        Eigen::Vector3f pos_aligned = Twb0.so3() * pos + Twb0.translation();
+        
+        KeyFrame* pRefKF = pMP->GetReferenceKeyFrame();
+        double ts = (pRefKF) ? pRefKF->mTimeStamp : 0.0;
+
+        f << setprecision(9) << ts << ",M," 
+          << pos_aligned.x() << "," << pos_aligned.y() << "," << pos_aligned.z() 
+          << ",0,0,0,0\n";
+    }
+
+    f.close();
+}
+
 void System::Shutdown()
 {
     {
@@ -558,6 +638,43 @@ void System::Shutdown()
     mpTracker->PrintTimeStats();
 #endif
 
+    std::cout << "Saving to final_splat_output.csv..." << std::endl;
+
+    SaveSplatCSV("final_splat_output.csv");
+
+    // --- POINT CLOUD EXPORT (Eigen Version) ---
+    std::cout << "Saving sparse point cloud to map_output.ply..." << std::endl;
+    
+    vector<Map*> vpMaps = mpAtlas->GetAllMaps();
+    vector<MapPoint*> vpMPs;
+    
+    for(Map* pMap : vpMaps) {
+        vector<MapPoint*> pMapPoints = pMap->GetAllMapPoints();
+        vpMPs.insert(vpMPs.end(), pMapPoints.begin(), pMapPoints.end());
+    }
+
+    std::ofstream f;
+    f.open("map_output.ply");
+    f << "ply" << endl;
+    f << "format ascii 1.0" << endl;
+    f << "element vertex " << vpMPs.size() << endl;
+    f << "property float x" << endl;
+    f << "property float y" << endl;
+    f << "property float z" << endl;
+    f << "end_header" << endl;
+
+    int count = 0;
+    for(size_t i=0; i<vpMPs.size(); i++) {
+        if(!vpMPs[i] || vpMPs[i]->isBad()) continue;
+        
+        // This is the line that was causing the error
+        Eigen::Vector3f pos = vpMPs[i]->GetWorldPos();
+        
+        f << pos(0) << " " << pos(1) << " " << pos(2) << endl;
+        count++;
+    }
+    f.close();
+    std::cout << "Done! Saved " << count << " points to map_output.ply" << std::endl;
 
 }
 
